@@ -3,11 +3,9 @@ import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user_model.dart';
 import '../pages/login_page.dart';
-import '../pages/menu_page.dart';
 import '../providers/auth_provider.dart';
 
 class SignUpPage extends StatefulWidget {
@@ -69,13 +67,47 @@ class _SignUpPageState extends State<SignUpPage> {
   }
 
   // ======= INSCRIPTION EMAIL =======
+  // ======= INSCRIPTION EMAIL =======
   Future<void> _signUpWithEmail() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
+
+    if (!_formKey.currentState!.validate()) return;
+
     authProvider.setLoading(true);
 
-    if (!_formKey.currentState!.validate()) {
+    try {
+      final result = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: emailController.text.trim(),
+        password: passwordController.text.trim(),
+      );
+
+      final user = result.user;
+      if (user == null) throw Exception("Création du compte échouée");
+
+      final userDoc = FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid);
+
+      await userDoc.set({
+        'uid': user.uid,
+        'email': user.email ?? '',
+        'name': nameController.text.trim(),
+        'photoUrl': null,
+        'provider': 'email',
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'lastLogin': FieldValue.serverTimestamp(),
+      });
+
+      // Récupération Firestore
+      final doc = await userDoc.get();
+      final currentUser = UserModel.fromMap(doc.data()!);
+
+      await authProvider.saveUser(currentUser);
+    } catch (e) {
+      _showErrorDialog("Erreur lors de l'inscription : $e");
+    } finally {
       authProvider.setLoading(false);
-      return;
     }
   }
 
@@ -85,16 +117,13 @@ class _SignUpPageState extends State<SignUpPage> {
     authProvider.setLoading(true);
 
     try {
-      // Déconnexion Google précédente
       await _googleSignIn.signOut();
 
       final googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) {
-        authProvider.setLoading(false);
-        return;
-      }
+      if (googleUser == null) return;
 
       final googleAuth = await googleUser.authentication;
+
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
@@ -103,24 +132,26 @@ class _SignUpPageState extends State<SignUpPage> {
       final userCredential = await FirebaseAuth.instance.signInWithCredential(
         credential,
       );
-      final user = userCredential.user;
-      if (user == null) throw Exception('Échec de l\'authentification Google');
 
-      final isNewUser = userCredential.additionalUserInfo?.isNewUser ?? false;
+      final user = userCredential.user;
+      if (user == null) throw Exception("Connexion Google échouée");
+
       final userDoc = FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid);
+
+      final isNewUser = userCredential.additionalUserInfo?.isNewUser ?? false;
 
       if (isNewUser) {
         await userDoc.set({
           'uid': user.uid,
           'email': user.email ?? '',
-          'name': user.displayName ?? googleUser.displayName ?? 'Utilisateur',
-          'photoUrl': user.photoURL ?? googleUser.photoUrl,
+          'name': user.displayName ?? 'Utilisateur',
+          'photoUrl': user.photoURL,
+          'provider': 'google',
           'createdAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
           'lastLogin': FieldValue.serverTimestamp(),
-          'provider': 'google',
         });
       } else {
         await userDoc.update({
@@ -129,67 +160,14 @@ class _SignUpPageState extends State<SignUpPage> {
         });
       }
 
-      // Récupérer les infos Firestore pour AuthProvider
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-      if (!doc.exists || doc.data() == null) {
-        throw Exception('Utilisateur introuvable dans Firestore');
-      }
-      final currentUser = UserModel.fromMap(
-        doc.data()! as Map<String, dynamic>,
-      );
+      final doc = await userDoc.get();
+      final currentUser = UserModel.fromMap(doc.data()!);
+
       await authProvider.saveUser(currentUser);
-
-      // Navigation
-      if (!mounted) return;
-      await _navigateToMenuPage(user);
     } catch (e) {
-      _showErrorDialog('Erreur lors de la connexion Google: $e');
+      _showErrorDialog("Erreur lors de la connexion Google : $e");
     } finally {
-      if (mounted) setState(() => _isLoading = false);
       authProvider.setLoading(false);
-    }
-  }
-
-  // ======= NAVIGATION =======
-  Future<void> _navigateToMenuPage(User firebaseUser) async {
-    try {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(firebaseUser.uid)
-          .get();
-
-      if (!doc.exists || doc.data() == null) {
-        throw Exception('Utilisateur introuvable dans Firestore');
-      }
-
-      // ⚡ Ici on corrige le cast
-      final Map<String, dynamic> data = doc.data()! as Map<String, dynamic>;
-      final currentUser = UserModel.fromMap(data);
-
-      // Stockage local
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('isLoggedIn', true);
-      await prefs.setString('userId', firebaseUser.uid);
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Connexion réussie !'),
-          backgroundColor: Colors.green,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => MenuPage(user: currentUser)),
-      );
-    } catch (e) {
-      _showErrorDialog('Erreur lors de la navigation: $e');
     }
   }
 
@@ -351,11 +329,7 @@ class _SignUpPageState extends State<SignUpPage> {
 
                     OutlinedButton.icon(
                       onPressed: _signUpWithGoogle,
-                      icon: Image.asset(
-                        'assets/google.png',
-                        width: 24,
-                        height: 24,
-                      ),
+                      icon:Icon(Icons.g_mobiledata),
                       label: const Text('Continuer avec Google'),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 15),

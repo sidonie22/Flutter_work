@@ -14,7 +14,7 @@ class Product {
   final String id;
   final String nom;
   final String prix;
-  final Timestamp date;
+  final DateTime date;
   final String? addedBy;
 
   Product({
@@ -25,19 +25,34 @@ class Product {
     this.addedBy,
   });
 
-  factory Product.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  // Dans votre classe Product (fichier menu_page.dart)
+
+  // Dans votre classe Product (fichier menu_page.dart)
+
+  // Renommons la méthode pour mieux refléter son rôle polyvalent
+  factory Product.fromMap(Map<String, dynamic> data, {String? id}) {
     return Product(
-      id: doc.id,
+      // Si l'id est passé en paramètre, on l'utilise, sinon on le cherche dans la map
+      id: id ?? data['id'] ?? '',
       nom: data['nom'] ?? '',
-      prix: data['prix'] ?? '0',
-      date: data['date'] ?? Timestamp.now(),
+      prix: data['prix']?.toString() ?? '0',
+
+      // ✅ LA CORRECTION EST ICI : On utilise une fonction d'aide
+      date: _parseProductDate(data['date']),
+
       addedBy: data['addedBy'],
     );
   }
 
+  // On garde l'ancienne méthode pour la compatibilité avec le code existant (StreamBuilder)
+  // Elle appelle simplement la nouvelle méthode plus robuste.
+  factory Product.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>;
+    return Product.fromMap(data, id: doc.id);
+  }
+
   String get formattedDate {
-    final dt = date.toDate();
+    final dt = date;
     return '${dt.day}/${dt.month}/${dt.year} ${dt.hour}:${dt.minute.toString().padLeft(2, '0')}';
   }
 
@@ -49,6 +64,26 @@ class Product {
       return prix;
     }
   }
+}
+
+// Fonction d'aide pour parser la date d'un produit
+// Elle est en dehors de la classe Product
+DateTime _parseProductDate(dynamic dateValue) {
+  if (dateValue == null) {
+    // Si la date est nulle, on retourne la date actuelle pour éviter un crash
+    return DateTime.now();
+  }
+  if (dateValue is Timestamp) {
+    // Si ça vient de Firestore, on convertit le Timestamp en DateTime.
+    return dateValue.toDate();
+  }
+  if (dateValue is String) {
+    // Si ça vient d'un JSON (SharedPreferences), on parse la chaîne.
+    return DateTime.parse(dateValue);
+  }
+
+  // Si le format n'est ni null, ni Timestamp, ni String, on retourne la date actuelle
+  return DateTime.now();
 }
 
 /// ==========================
@@ -95,7 +130,7 @@ class _MenuPageState extends State<MenuPage> {
       await _produits.add({
         'nom': _nomController.text.trim(),
         'prix': _prixController.text.trim(),
-        'date': Timestamp.now(),
+        'date': FieldValue.serverTimestamp(),
         'addedBy': _currentUser.uid,
         'addedByName': _currentUser.name,
       });
@@ -664,7 +699,7 @@ class _MenuPageState extends State<MenuPage> {
                   Icon(Icons.calendar_today, size: 16, color: Colors.grey[600]),
                   const SizedBox(width: 8),
                   Text(
-                    _formatDate(_currentUser.createdAt!.toDate()),
+                    _formatDate(_currentUser.createdAt!),
                     style: TextStyle(color: Colors.grey[600]),
                   ),
                 ],

@@ -36,7 +36,7 @@ class AuthService {
         uid: user.uid,
         name: name,
         email: email,
-        createdAt: Timestamp.now(),
+        createdAt: DateTime.now(),
         provider: 'email',
       );
 
@@ -121,8 +121,8 @@ class AuthService {
           photoUrl: firebaseUser.photoURL,
           provider: firebaseUser.providerData.isNotEmpty
               ? firebaseUser.providerData.first.providerId
-              : null,
-          createdAt: Timestamp.now(),
+              : 'unknown',
+          createdAt: DateTime.now(),
         );
         await _firestore
             .collection('users')

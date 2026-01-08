@@ -112,11 +112,11 @@ class _LoginPageState extends State<LoginPage> {
       await _saveCredentials();
 
       // Connexion Firebase
-      UserCredential cred = await FirebaseAuth.instance
-          .signInWithEmailAndPassword(
-            email: emailController.text.trim(),
-            password: passwordController.text.trim(),
-          );
+      UserCredential cred =
+          await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: emailController.text.trim(),
+        password: passwordController.text.trim(),
+      );
 
       // Vérifier si l'email est vérifié
       if (!cred.user!.emailVerified) {
@@ -204,8 +204,8 @@ class _LoginPageState extends State<LoginPage> {
       );
 
       // Connecter avec Firebase
-      final UserCredential userCredential = await FirebaseAuth.instance
-          .signInWithCredential(credential);
+      final UserCredential userCredential =
+          await FirebaseAuth.instance.signInWithCredential(credential);
 
       final user = userCredential.user;
       if (user == null) {
@@ -216,9 +216,8 @@ class _LoginPageState extends State<LoginPage> {
       final isNewUser = userCredential.additionalUserInfo?.isNewUser ?? false;
 
       // Créer ou mettre à jour le document utilisateur
-      final userDoc = FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid);
+      final userDoc =
+          FirebaseFirestore.instance.collection('users').doc(user.uid);
 
       if (isNewUser) {
         await userDoc.set({
@@ -489,11 +488,7 @@ class _LoginPageState extends State<LoginPage> {
                     // Bouton Google
                     OutlinedButton.icon(
                       onPressed: _loginWithGoogle,
-                      icon: Image.asset(
-                        'assets/google.png',
-                        width: 24,
-                        height: 24,
-                      ),
+                      icon: Icon(Icons.g_mobiledata),
                       label: const Text('Continuer avec Google'),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 15),
