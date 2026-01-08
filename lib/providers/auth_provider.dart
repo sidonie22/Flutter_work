@@ -1,6 +1,7 @@
 // providers/auth_provider.dart
 import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -46,12 +47,20 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    // 1. Déconnecter l'utilisateur de Firebase
+    await FirebaseAuth.instance.signOut();
+
+    // 2. Mettre à jour l'état interne de l'application
     _currentUser = null;
 
+    // 3. Nettoyer les données locales
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isLoggedIn', false);
-    await prefs.remove('user_data');
+    await prefs.remove(
+        'user_data'); // Assurez-vous que c'est la bonne clé ('user_data' et non 'userId')
+    await prefs.remove('userId'); // Retirez les deux au cas où
 
+    // 4. Notifier l'application que l'état a changé !
     notifyListeners();
   }
 

@@ -1,11 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
 
 import '../models/user_model.dart'; // Changé d'import
-import '../pages/login_page.dart';
+import '../providers/auth_provider.dart';
 
 /// ==========================
 /// Modèle Product
@@ -180,20 +179,12 @@ class _MenuPageState extends State<MenuPage> {
     );
 
     if (confirm == true) {
-      try {
-        await FirebaseAuth.instance.signOut();
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool('isLoggedIn', false);
-        await prefs.remove('userId');
+      // On récupère l'instance d'AuthProvider
+      // listen: false est important ici car nous sommes dans une méthode, pas dans le build.
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
 
-        if (!mounted) return;
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const LoginPage()),
-        );
-      } catch (e) {
-        _showSnackBar('Erreur lors de la déconnexion: $e', Colors.red);
-      }
+      // On appelle la méthode centralisée de déconnexion.
+      await authProvider.logout();
     }
   }
 
@@ -254,69 +245,70 @@ class _MenuPageState extends State<MenuPage> {
   /// Widgets UI
   /// ==========================
   Widget _buildProductItem(Product product) => Card(
-    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    elevation: 2,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      leading: Container(
-        width: 50,
-        height: 50,
-        decoration: BoxDecoration(
-          color: Theme.of(context).primaryColor.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Center(
-          child: Text(
-            '€',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).primaryColor,
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          leading: Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: Theme.of(context).primaryColor.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Center(
+              child: Text(
+                '€',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Theme.of(context).primaryColor,
+                ),
+              ),
             ),
           ),
+          title: Text(
+            product.nom,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 4),
+              Text(
+                product.formattedPrice,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Theme.of(context).primaryColor,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                product.formattedDate,
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              ),
+            ],
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: Icon(Icons.edit, color: Colors.blue[600]),
+                onPressed: () => _modifierProduit(product),
+                tooltip: 'Modifier',
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete, color: Colors.red),
+                onPressed: () => _supprimerProduit(product.id),
+                tooltip: 'Supprimer',
+              ),
+            ],
+          ),
         ),
-      ),
-      title: Text(
-        product.nom,
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 4),
-          Text(
-            product.formattedPrice,
-            style: TextStyle(
-              fontSize: 14,
-              color: Theme.of(context).primaryColor,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            product.formattedDate,
-            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-          ),
-        ],
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            icon: Icon(Icons.edit, color: Colors.blue[600]),
-            onPressed: () => _modifierProduit(product),
-            tooltip: 'Modifier',
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete, color: Colors.red),
-            onPressed: () => _supprimerProduit(product.id),
-            tooltip: 'Supprimer',
-          ),
-        ],
-      ),
-    ),
-  );
+      );
 
   Widget _buildProductForm() {
     return Container(
@@ -406,33 +398,33 @@ class _MenuPageState extends State<MenuPage> {
   }
 
   Widget _buildEmptyState() => Center(
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(Icons.inventory, size: 80, color: Colors.grey[400]),
-        const SizedBox(height: 16),
-        const Text(
-          'Aucun produit',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: Colors.grey,
-          ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.inventory, size: 80, color: Colors.grey[400]),
+            const SizedBox(height: 16),
+            const Text(
+              'Aucun produit',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Commencez par ajouter votre premier produit',
+              style: TextStyle(color: Colors.grey),
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: () => setState(() => _showAddForm = true),
+              icon: const Icon(Icons.add),
+              label: const Text('Ajouter un produit'),
+            ),
+          ],
         ),
-        const SizedBox(height: 8),
-        const Text(
-          'Commencez par ajouter votre premier produit',
-          style: TextStyle(color: Colors.grey),
-        ),
-        const SizedBox(height: 24),
-        ElevatedButton.icon(
-          onPressed: () => setState(() => _showAddForm = true),
-          icon: const Icon(Icons.add),
-          label: const Text('Ajouter un produit'),
-        ),
-      ],
-    ),
-  );
+      );
 
   Widget _buildStatistics() {
     return Container(
@@ -481,23 +473,25 @@ class _MenuPageState extends State<MenuPage> {
     required IconData icon,
     required String label,
     required String value,
-  }) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Row(
+  }) =>
+      Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: Colors.grey[600]),
-          const SizedBox(width: 4),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          Row(
+            children: [
+              Icon(icon, size: 16, color: Colors.grey[600]),
+              const SizedBox(width: 4),
+              Text(
+                value,
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ],
           ),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
         ],
-      ),
-      const SizedBox(height: 2),
-      Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-    ],
-  );
+      );
 
   /// ==========================
   /// BUILD PRINCIPAL
